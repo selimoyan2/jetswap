@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react'
 import { X, User as UserIcon, Phone, MapPin, Building, ShieldCheck, Check, Globe, Loader2, AlertCircle } from 'lucide-react'
 import { User } from '@/types'
-import { COUNTRIES, TURKEY_CITIES } from '@/data/locations'
+import { COUNTRIES, getCitiesForCountry } from '@/data/locations'
 import { useLanguage } from '@/i18n'
 import { useAuth } from '@/context/auth-context'
 
@@ -216,14 +216,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     onChange={e => {
                       const val = e.target.value
                       setCountry(val)
-                      if (val === 'TR') setCity('İstanbul')
-                      else setCity('')
+                      const nextCities = getCitiesForCountry(val)
+                      setCity(nextCities[0] || '')
                     }}
                     className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium cursor-pointer"
                   >
                     {COUNTRIES.map(c => (
                       <option key={c.code} value={c.code}>
-                        {c.flag} {c.name}
+                        {c.flag} {language === 'en' ? c.nameEn : c.name}
                       </option>
                     ))}
                   </select>
@@ -236,13 +236,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   {t.profile.city} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
-                  {country === 'TR' ? (
+                  {getCitiesForCountry(country).length > 0 ? (
                     <select
                       value={city}
                       onChange={e => setCity(e.target.value)}
                       className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium cursor-pointer"
                     >
-                      {TURKEY_CITIES.map(c => (
+                      {getCitiesForCountry(country).map(c => (
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </select>

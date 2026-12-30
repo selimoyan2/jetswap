@@ -17,6 +17,7 @@ import { getJetTrustForUser } from '@/lib/jettrust/service'
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const categoryParam = searchParams.get('category')
+  const country = searchParams.get('country')
   const city = searchParams.get('city')
   const search = searchParams.get('search')
   const userId = searchParams.get('userId')
@@ -45,6 +46,10 @@ export async function GET(request: Request) {
         { wants: { some: { categoryId: categoryParam } } },
         { wants: { some: { category: { slug: categoryParam } } } }
       ]
+    }
+
+    if (country && country !== 'all' && country !== 'GLOBAL') {
+      whereClause.country = { equals: country.trim().toUpperCase(), mode: 'insensitive' }
     }
 
     if (city && city !== 'all') {

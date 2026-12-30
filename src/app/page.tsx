@@ -22,6 +22,7 @@ import { SanctionRestrictionModal } from '@/components/sanction-restriction-moda
 import { isUserTradeRestricted } from '@/data/mockReports'
 import { AdBanner } from '@/components/ads/ad-banner'
 import { useAuth } from '@/context/auth-context'
+import { useDetectedCountry } from '@/hooks/use-detected-country'
 import { useRouter } from 'next/navigation'
 import { TradeItem, TimeFilterScope, LocationFilterScope, User, Category } from '@/types'
 import { QuickTimeFilter } from '@/components/quick-time-filter'
@@ -47,8 +48,22 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [selectedSubCategory, setSelectedSubCategory] = useState('all')
+  const [selectedCountry, setSelectedCountry] = useState('all')
+  const [hasUserChangedCountry, setHasUserChangedCountry] = useState(false)
   const [selectedCity, setSelectedCity] = useState('all')
   const [selectedDistrict, setSelectedDistrict] = useState('all')
+  const { countryCode: detectedCountry, isDetected } = useDetectedCountry()
+
+  // Auto-preselect visitor's country once detected (unless user manually picked one or URL had ?country=)
+  useEffect(() => {
+    if (isDetected && detectedCountry && !hasUserChangedCountry) {
+      if (typeof window !== 'undefined') {
+        const sp = new URLSearchParams(window.location.search)
+        if (sp.get('country')) return
+      }
+      setSelectedCountry(detectedCountry)
+    }
+  }, [isDetected, detectedCountry, hasUserChangedCountry])
   const [timeScope, setTimeScope] = useState<TimeFilterScope>('all')
   const [locationScope, setLocationScope] = useState<LocationFilterScope>('all')
   const [isFlashOnly, setIsFlashOnly] = useState(false)
@@ -342,8 +357,12 @@ export default function HomePage() {
       if (selectedSubCategory !== 'all' && item.subCategory !== selectedSubCategory) {
         return false
       }
+      // Country filter from hero (auto-detected or user-selected)
+      if (selectedCountry !== 'all' && item.country.toUpperCase() !== selectedCountry.toUpperCase()) {
+        return false
+      }
       // City filter from hero
-      if (selectedCity !== 'all' && !item.city.includes(selectedCity)) {
+      if (selectedCity !== 'all' && !item.city.toLowerCase().includes(selectedCity.toLowerCase())) {
         return false
       }
       // District filter from hero
@@ -396,7 +415,7 @@ export default function HomePage() {
       return [...list].sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0))
     }
     return list
-  }, [items, selectedCategory, selectedSubCategory, selectedCity, selectedDistrict, timeScope, locationScope, searchQuery, currentUser, isFlashOnly, sortBy])
+  }, [items, selectedCategory, selectedSubCategory, selectedCountry, selectedCity, selectedDistrict, timeScope, locationScope, searchQuery, currentUser, isFlashOnly, sortBy])
 
   // Handle open trade offer (Requires login & no active sanctions)
   const handleOpenTradeOffer = (targetItem: TradeItem, myItem?: TradeItem) => {
@@ -536,6 +555,11 @@ export default function HomePage() {
             setSelectedCategory(cat)
             setSelectedSubCategory('all')
           }}
+          selectedCountry={selectedCountry}
+          setSelectedCountry={countryVal => {
+            setHasUserChangedCountry(true)
+            setSelectedCountry(countryVal)
+          }}
           selectedCity={selectedCity}
           setSelectedCity={setSelectedCity}
           selectedDistrict={selectedDistrict}
@@ -630,18 +654,20 @@ export default function HomePage() {
               </button>
 
               {/* Reset Filters if active */}
-              {(selectedCategory !== 'all' || selectedSubCategory !== 'all' || selectedCity !== 'all' || selectedDistrict !== 'all' || timeScope !== 'all' || locationScope !== 'all' || searchQuery !== '') && (
+              {(selectedCategory !== 'all' || selectedSubCategory !== 'all' || selectedCountry !== 'all' || selectedCity !== 'all' || selectedDistrict !== 'all' || timeScope !== 'all' || locationScope !== 'all' || searchQuery !== '') && (
                 <button
                   onClick={() => {
                     setSelectedCategory('all')
                     setSelectedSubCategory('all')
+                    setHasUserChangedCountry(true)
+                    setSelectedCountry('all')
                     setSelectedCity('all')
                     setSelectedDistrict('all')
                     setTimeScope('all')
                     setLocationScope('all')
                     setSearchQuery('')
                   }}
-                  className="text-xs font-bold text-zinc-500 hover:text-zinc-800 underline cursor-pointer"
+                  className="text-xs font-bold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 underline cursor-pointer"
                 >
                   {t.feed.resetButton}
                 </button>
@@ -729,6 +755,8 @@ export default function HomePage() {
                 onClick={() => {
                   setSelectedCategory('all')
                   setSelectedSubCategory('all')
+                  setHasUserChangedCountry(true)
+                  setSelectedCountry('all')
                   setSelectedCity('all')
                   setSelectedDistrict('all')
                   setTimeScope('all')
@@ -737,7 +765,9 @@ export default function HomePage() {
                 }}
                 className="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer transition-colors"
               >
-                {t.feed.resetButton}
+                {selectedCountry !== 'all'
+                  ? (language === 'en' ? '🌍 Show Listings Worldwide' : '🌍 Tüm Dünyadaki İlanları Göster')
+                  : t.feed.resetButton}
               </button>
             </div>
           )}

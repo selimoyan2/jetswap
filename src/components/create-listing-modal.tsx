@@ -1,9 +1,11 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import { X, Plus, ArrowLeftRight, CheckCircle2, Sparkles, AlertTriangle, AlertCircle, Loader2, Trash2 } from 'lucide-react'
-import { categories } from '@/data/mockData'
-import { TURKEY_CITIES, COUNTRIES } from '@/data/locations'
+import { categories as legacyCategories } from '@/data/mockData'
+import { COUNTRIES, getCitiesForCountry } from '@/data/locations'
+import { DEFAULT_CATEGORIES } from '@/lib/categories'
+import { useDetectedCountry } from '@/hooks/use-detected-country'
 import { TradeItem, ItemCondition, TradeMethod } from '@/types'
 import { detectCashKeywords } from '@/lib/cashFilter'
 import { useLanguage } from '@/i18n'
@@ -36,6 +38,10 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   isFirstTimeUser = false,
 }) => {
   const { t, language } = useLanguage()
+  const { countryCode: detectedCountry, isDetected } = useDetectedCountry()
+  const [categoryOptions, setCategoryOptions] = useState(
+    DEFAULT_CATEGORIES.map(c => ({ slug: c.slug, nameTr: c.nameTr, nameEn: c.nameEn }))
+  )
   const [title, setTitle] = useState('')
   const [brand, setBrand] = useState('')
   const [modelName, setModelName] = useState('')
@@ -46,6 +52,26 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   const [tradeMethod, setTradeMethod] = useState<TradeMethod>('BOTH')
   const [city, setCity] = useState('İstanbul')
   const [country, setCountry] = useState('TR')
+
+  useEffect(() => {
+    if (!isOpen) return
+    fetch('/api/categories')
+      .then(r => r.json())
+      .then(d => {
+        if (d?.success && Array.isArray(d.data) && d.data.length > 0) {
+          setCategoryOptions(d.data.map((c: any) => ({ slug: c.slug, nameTr: c.nameTr, nameEn: c.nameEn })))
+        }
+      })
+      .catch(() => {})
+  }, [isOpen])
+
+  useEffect(() => {
+    if (isDetected && detectedCountry) {
+      setCountry(detectedCountry)
+      const cities = getCitiesForCountry(detectedCountry)
+      setCity(cities[0] || '')
+    }
+  }, [isDetected, detectedCountry])
   const [wantsList, setWantsList] = useState<FormWant[]>([
     {
       id: 'want-1',
@@ -73,16 +99,18 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
 
   // Get active subcategories for selected category
   const activeCategoryObj = useMemo(() => {
-    return categories.find(c => c.slug === category) || categories[0]
+    return legacyCategories.find(c => c.slug === category) || { subCategories: [{ slug: 'genel', nameTr: 'Genel', nameEn: 'General' }] }
   }, [category])
 
   if (!isOpen) return null
 
   const handleCategoryChange = (newCat: string) => {
     setCategory(newCat)
-    const catObj = categories.find(c => c.slug === newCat)
+    const catObj = legacyCategories.find(c => c.slug === newCat)
     if (catObj && catObj.subCategories.length > 0) {
       setSubCategory(catObj.subCategories[0].slug)
+    } else {
+      setSubCategory('genel')
     }
   }
 
@@ -322,7 +350,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                   onChange={e => handleCategoryChange(e.target.value)}
                   className="w-full bg-white border border-zinc-300 rounded-xl px-3.5 py-2.5 text-xs text-zinc-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
                 >
-                  {categories.map(c => (
+                  {categoryOptions.map(c => (
                     <option key={c.slug} value={c.slug}>{language === 'en' ? c.nameEn : c.nameTr}</option>
                   ))}
                 </select>
@@ -391,33 +419,30 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                   onChange={e => {
                     const val = e.target.value
                     setCountry(val)
-                    if (val === 'TR') {
-                      setCity('İstanbul')
-                    } else {
-                      setCity('')
-                    }
+                    const nextCities = getCitiesForCountry(val)
+                    setCity(nextCities[0] || '')
                   }}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
                 >
                   {COUNTRIES.map(c => (
                     <option key={c.code} value={c.code}>
-                      {c.flag} {c.name}
+                      {c.flag} {language === 'en' ? c.nameEn : c.name}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-zinc-600 block mb-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-300 block mb-1.5">
                   {t.createListing.cityLabel}
                 </label>
-                {country === 'TR' ? (
+                {getCitiesForCountry(country).length > 0 ? (
                   <select
                     value={city}
                     onChange={e => setCity(e.target.value)}
-                    className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
                   >
-                    {TURKEY_CITIES.map(c => (
+                    {getCitiesForCountry(country).map(c => (
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
@@ -428,7 +453,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                     value={city}
                     onChange={e => setCity(e.target.value)}
                     placeholder={t.auth.cityPlaceholder}
-                    className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                   />
                 )}
               </div>
@@ -490,7 +515,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                           onChange={e => handleUpdateWant(index, 'categoryId', e.target.value)}
                           className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
                         >
-                          {categories.map(c => (
+                          {categoryOptions.map(c => (
                             <option key={c.slug} value={c.slug}>{language === 'en' ? c.nameEn : c.nameTr}</option>
                           ))}
                         </select>

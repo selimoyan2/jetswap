@@ -1,10 +1,11 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeftRight, Mail, Lock, User, MapPin, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react'
-import { COUNTRIES, TURKEY_CITIES } from '@/data/locations'
+import { COUNTRIES, getCitiesForCountry } from '@/data/locations'
+import { useDetectedCountry } from '@/hooks/use-detected-country'
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -13,6 +14,15 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('')
   const [country, setCountry] = useState('TR')
   const [city, setCity] = useState('İstanbul')
+  const { countryCode: detectedCountry, isDetected } = useDetectedCountry()
+
+  useEffect(() => {
+    if (isDetected && detectedCountry) {
+      setCountry(detectedCountry)
+      const cities = getCitiesForCountry(detectedCountry)
+      setCity(cities[0] || '')
+    }
+  }, [isDetected, detectedCountry])
   const [district, setDistrict] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -178,26 +188,31 @@ export default function RegisterPage() {
                   </label>
                   <select
                     value={country}
-                    onChange={e => setCountry(e.target.value)}
-                    className="w-full py-2.5 px-3 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer"
+                    onChange={e => {
+                      const val = e.target.value
+                      setCountry(val)
+                      const nextCities = getCitiesForCountry(val)
+                      setCity(nextCities[0] || '')
+                    }}
+                    className="w-full py-2.5 px-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer"
                   >
                     {COUNTRIES.map(c => (
-                      <option key={c.code} value={c.code}>{c.name}</option>
+                      <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                     Şehir
                   </label>
-                  {country === 'TR' ? (
+                  {getCitiesForCountry(country).length > 0 ? (
                     <select
                       value={city}
                       onChange={e => setCity(e.target.value)}
-                      className="w-full py-2.5 px-3 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer"
+                      className="w-full py-2.5 px-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer"
                     >
-                      {TURKEY_CITIES.map(c => (
+                      {getCitiesForCountry(country).map(c => (
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
@@ -207,7 +222,7 @@ export default function RegisterPage() {
                       value={city}
                       onChange={e => setCity(e.target.value)}
                       placeholder="Şehir"
-                      className="w-full py-2.5 px-3 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+                      className="w-full py-2.5 px-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
                     />
                   )}
                 </div>

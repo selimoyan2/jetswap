@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { ensureDefaultCategories } from '@/lib/categories'
 
 export async function GET() {
   try {
+    // Automatically ensure all 28 canonical global categories exist in DB
+    await ensureDefaultCategories()
+
     const dbCategories = await prisma.category.findMany({
       include: {
         _count: {
@@ -48,4 +52,3 @@ export async function GET() {
     )
   }
 }
-

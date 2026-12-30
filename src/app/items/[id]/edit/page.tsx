@@ -9,7 +9,7 @@ import { useLanguage } from '@/i18n'
 import { getConditionLabel, getTradeMethodLabel } from '@/i18n/helpers'
 import { ImageUploader } from '@/components/image-uploader'
 import { detectCashKeywords } from '@/lib/cashFilter'
-import { TURKEY_CITIES, COUNTRIES } from '@/data/locations'
+import { COUNTRIES, getCitiesForCountry } from '@/data/locations'
 import { ItemCondition, TradeMethod } from '@/types'
 
 interface CategoryOption {
@@ -329,13 +329,15 @@ export default function EditItemPage() {
               <select
                 value={country}
                 onChange={e => {
-                  setCountry(e.target.value)
-                  if (e.target.value === 'TR') setCity('İstanbul')
+                  const val = e.target.value
+                  setCountry(val)
+                  const nextCities = getCitiesForCountry(val)
+                  setCity(nextCities[0] || '')
                 }}
                 className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
               >
                 {COUNTRIES.map(c => (
-                  <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
+                  <option key={c.code} value={c.code}>{c.flag} {language === 'en' ? c.nameEn : c.name}</option>
                 ))}
               </select>
             </div>
@@ -344,13 +346,13 @@ export default function EditItemPage() {
               <label className="text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-300 block mb-1.5">
                 {language === 'en' ? 'City' : 'Şehir'}
               </label>
-              {country === 'TR' ? (
+              {getCitiesForCountry(country).length > 0 ? (
                 <select
                   value={city}
                   onChange={e => setCity(e.target.value)}
                   className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2.5 text-xs text-zinc-900 dark:text-zinc-100 cursor-pointer"
                 >
-                  {TURKEY_CITIES.map(c => (
+                  {getCitiesForCountry(country).map(c => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
