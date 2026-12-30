@@ -8,8 +8,6 @@ import {
 } from 'lucide-react'
 import { TradeItem, ReportCategory, UserReport } from '@/types'
 import { useLanguage } from '@/i18n'
-import { createReport } from '@/data/mockReports'
-import { mockCurrentUser } from '@/data/mockData'
 
 interface ReportModalProps {
   item?: TradeItem | null
@@ -65,31 +63,49 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     jetTrust: 50
   })
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setErrorMsg('')
     if (details.trim().length < 15) {
       setErrorMsg(t.reportModal.detailsMinLengthWarning)
       return
     }
 
-    const newRep = createReport({
-      reporterId: mockCurrentUser.id,
-      reporterName: mockCurrentUser.name,
-      reporterTrust: mockCurrentUser.jetTrust,
-      reportedUserId: targetUser.id,
-      reportedUserName: targetUser.name,
-      reportedUserTrust: targetUser.jetTrust,
-      itemId: item?.id,
-      itemTitle: item?.title,
-      category,
-      details: details.trim()
-    })
-
-    if (onReportSubmitted) {
-      onReportSubmitted(newRep)
+    try {
+      const res = await fetch('/api/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reportedUserId: targetUser.id,
+          itemId: item?.id,
+          category,
+          details: details.trim(),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        setErrorMsg(data?.error?.message || 'Şikayet gönderilemedi. Lütfen giriş yaptığınızdan emin olun.')
+        return
+      }
+      if (onReportSubmitted) {
+        onReportSubmitted({
+          id: data.data?.id || `rep-${Date.now()}`,
+          reporterId: 'self',
+          reporterName: '',
+          reportedUserId: targetUser.id,
+          reportedUserName: targetUser.name,
+          itemId: item?.id,
+          itemTitle: item?.title,
+          category,
+          details: details.trim(),
+          status: 'PENDING',
+          createdAt: new Date().toISOString(),
+        } as UserReport)
+      }
+      setSubmitted(true)
+    } catch {
+      setErrorMsg('Sunucuya bağlanırken bir hata oluştu.')
     }
-
-    setSubmitted(true)
   }
 
   const handleResetAndClose = () => {

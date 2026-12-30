@@ -13,6 +13,7 @@ import { MatchSummary, MatchFilterType } from './match-summary'
 import { MatchCard } from './match-card'
 import { JetMatchEmptyState } from './jetmatch-empty-state'
 import { JetMatchLoading } from './jetmatch-loading'
+import { JetChainSection } from './jetchain-section'
 import { CreateOfferModal, TargetItemSummary } from '@/components/offers/create-offer-modal'
 import { useLanguage } from '@/i18n'
 
@@ -445,6 +446,9 @@ export function JetMatchDashboard() {
             </section>
           </div>
         )}
+
+      {/* 3-Way Barter Engine (JetChain) */}
+      <JetChainSection />
 
       {/* Real Trade Offer Modal */}
       <CreateOfferModal

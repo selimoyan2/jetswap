@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { User } from '@/types'
 import { useLanguage } from '@/i18n'
+import { useAuth } from '@/context/auth-context'
 import { signIn, getSession } from 'next-auth/react'
 
 interface AuthModalProps {
@@ -28,6 +29,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   customPromptMessage
 }) => {
   const { t } = useLanguage()
+  const { refreshUser } = useAuth()
   const [isLogin, setIsLogin] = useState(initialMode === 'login')
   
   // Sync tab mode whenever modal opens or initialMode changes
@@ -79,19 +81,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return
         }
 
+        const realUser = await refreshUser()
         const session = await getSession()
         const sessionUser = session?.user
 
-        const loggedUser: User = {
+        const loggedUser: User = realUser || {
           id: sessionUser?.id || `usr-${Date.now()}`,
           name: sessionUser?.name || email.split('@')[0],
           email: sessionUser?.email || email.trim().toLowerCase(),
-          phone: '+90 5XX XXX XX XX',
+          phone: '',
           country: 'TR',
           city: 'İstanbul',
-          district: 'Merkez',
-          avatar: sessionUser?.image || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-          jetTrust: 70,
+          district: '',
+          avatar: sessionUser?.image || '',
+          jetTrust: 50,
           verifiedSwapper: false,
           completedSwaps: 0,
           rating: 5.0,
@@ -104,7 +107,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           onClose()
           setIsSuccess(false)
           setLoading(false)
-        }, 800)
+        }, 600)
       } catch {
         setError('Giriş yapılırken bir hata oluştu. Lütfen tekrar deneyin.')
         setLoading(false)
@@ -149,6 +152,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           body: JSON.stringify({
             name: name.trim(),
             email: email.trim().toLowerCase(),
+            phone: phone.trim() || undefined,
             password,
             country,
             city: city.trim(),
@@ -165,16 +169,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         }
 
         // Automatically sign in the registered user
-        const signInRes = await signIn('credentials', {
+        await signIn('credentials', {
           redirect: false,
           email: email.trim().toLowerCase(),
           password,
         })
 
+        const realUser = await refreshUser()
         const session = await getSession()
         const sessionUser = session?.user
 
-        const newUser: User = {
+        const newUser: User = realUser || {
           id: regData.data?.id || sessionUser?.id || `usr-${Date.now()}`,
           name: name.trim(),
           email: email.trim().toLowerCase(),
@@ -182,8 +187,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           country,
           city: city.trim(),
           district: district.trim(),
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          jetTrust: 70,
+          avatar: '',
+          jetTrust: 50,
           verifiedSwapper: false,
           completedSwaps: 0,
           rating: 5.0,

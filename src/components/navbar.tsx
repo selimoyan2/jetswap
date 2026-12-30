@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { useRouter } from 'next/navigation'
 import { 
   ArrowLeftRight, Search, PlusCircle, Shield, Globe, Menu, X, 
   Sparkles, ShieldAlert, ShieldCheck, LogIn, UserPlus, LogOut, Settings, User as UserIcon, Radio, BookOpen, Heart, Bookmark, Bell
@@ -10,7 +11,10 @@ import {
 import { User } from '@/types'
 import { useLanguage } from '@/i18n'
 import { ThemeToggle } from '@/theme'
+import { useAuth } from '@/context/auth-context'
 import { ForbiddenItemsModal } from '@/components/forbidden-items-modal'
+import { EditProfileModal } from '@/components/edit-profile-modal'
+import { TrustVerificationModal } from '@/components/trust-verification-modal'
 
 interface NavbarProps {
   currentUser?: User | null
@@ -39,36 +43,28 @@ export const Navbar: React.FC<NavbarProps> = ({
   searchQuery = '',
   setSearchQuery,
 }) => {
+  const router = useRouter()
+  const { user: authUser, logout: authLogout, setUser: setAuthUser } = useAuth()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [userDropdownOpen, setUserDropdownOpen] = useState(false)
   const [unreadNotificationCount, setUnreadNotificationCount] = useState<number>(0)
-  const [internalUser, setInternalUser] = useState<User | null>(null)
+  const [localSearch, setLocalSearch] = useState(searchQuery)
   const [isForbiddenModalOpen, setIsForbiddenModalOpen] = useState(false)
-  const { language, toggleLanguage, t, availableLanguages } = useLanguage()
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false)
+  const [isTrustModalOpen, setIsTrustModalOpen] = useState(false)
+  const { language, toggleLanguage, t } = useLanguage()
 
   useEffect(() => {
-    if (propCurrentUser !== undefined) {
-      setInternalUser(propCurrentUser)
-    } else {
-      try {
-        const stored = localStorage.getItem('jetswap_active_user')
-        if (stored) {
-          setInternalUser(JSON.parse(stored))
-        }
-      } catch {}
-    }
-  }, [propCurrentUser])
+    setLocalSearch(searchQuery)
+  }, [searchQuery])
 
-  const currentUser = propCurrentUser !== undefined ? propCurrentUser : internalUser
+  const currentUser = propCurrentUser !== undefined ? propCurrentUser : authUser
 
   const handleLogout = () => {
     if (onLogout) {
       onLogout()
     } else {
-      try {
-        localStorage.removeItem('jetswap_active_user')
-      } catch {}
-      window.location.href = '/'
+      authLogout()
     }
   }
 
@@ -76,7 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     if (onOpenAuth) {
       onOpenAuth(mode)
     } else {
-      window.location.href = `/login?mode=${mode || 'login'}`
+      router.push(mode === 'register' ? '/register' : '/login')
     }
   }
 
@@ -84,7 +80,27 @@ export const Navbar: React.FC<NavbarProps> = ({
     if (onOpenEditProfile) {
       onOpenEditProfile()
     } else {
-      window.location.href = '/'
+      setIsEditProfileOpen(true)
+    }
+  }
+
+  const handleOpenTrust = () => {
+    if (onOpenTrustVerification) {
+      onOpenTrustVerification()
+    } else {
+      setIsTrustModalOpen(true)
+    }
+  }
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = localSearch.trim()
+    if (setSearchQuery) {
+      setSearchQuery(trimmed)
+      const target = document.getElementById('kesfet')
+      if (target) target.scrollIntoView({ behavior: 'smooth' })
+    } else {
+      router.push(trimmed ? `/?search=${encodeURIComponent(trimmed)}#kesfet` : '/#kesfet')
     }
   }
 
@@ -134,27 +150,27 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Global Search Bar */}
         <form 
-          onSubmit={(e) => {
-            e.preventDefault()
-            const target = document.getElementById('kesfet')
-            if (target) {
-              target.scrollIntoView({ behavior: 'smooth' })
-            }
-          }}
+          onSubmit={handleSearchSubmit}
           className="hidden md:flex flex-1 max-w-md relative items-center"
         >
           <input
             type="text"
-            value={searchQuery}
-            onChange={e => setSearchQuery?.(e.target.value)}
+            value={localSearch}
+            onChange={e => {
+              setLocalSearch(e.target.value)
+              setSearchQuery?.(e.target.value)
+            }}
             placeholder={t.nav.searchPlaceholder}
             className="w-full bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-full pl-10 pr-9 py-2 text-xs text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all font-medium"
           />
           <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3.5 pointer-events-none" />
-          {searchQuery && (
+          {localSearch && (
             <button
               type="button"
-              onClick={() => setSearchQuery?.('')}
+              onClick={() => {
+                setLocalSearch('')
+                setSearchQuery?.('')
+              }}
               className="absolute right-3 p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 rounded-full cursor-pointer hover:bg-zinc-200/60 dark:hover:bg-zinc-700 transition-colors"
               title={t.common.clear}
             >
@@ -173,9 +189,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             {t.nav.jetMatch}
           </Link>
 
-          {/* JetRadar Button */}
+          {/* JetRadar Button -> Unified with DB Saved Searches */}
           <button
-            onClick={() => (onOpenRadar ? onOpenRadar() : (window.location.href = '/#kesfet'))}
+            onClick={() => (onOpenRadar ? onOpenRadar() : router.push('/saved-searches'))}
             className="text-xs font-bold text-cyan-800 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-200 transition-colors flex items-center gap-1.5 cursor-pointer relative px-2.5 py-1.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 dark:hover:bg-cyan-900/50 border border-cyan-200 dark:border-cyan-800 shadow-2xs"
           >
             <span className="relative flex h-2 w-2">
@@ -209,15 +225,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => setUserDropdownOpen(!userDropdownOpen)}
                 className="flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 rounded-xl transition-colors cursor-pointer border border-zinc-200 dark:border-zinc-700"
               >
-                <div className="relative w-6 h-6 rounded-full overflow-hidden border border-emerald-500">
-                  <Image src={currentUser.avatar} alt={currentUser.name} fill className="object-cover" />
+                <div className="relative w-6 h-6 rounded-full overflow-hidden border border-emerald-500 bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center shrink-0">
+                  {currentUser.avatar ? (
+                    <Image src={currentUser.avatar} alt={currentUser.name} fill className="object-cover" unoptimized={currentUser.avatar.startsWith('data:')} />
+                  ) : (
+                    <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300">
+                      {currentUser.name?.charAt(0)?.toUpperCase() || 'U'}
+                    </span>
+                  )}
                 </div>
                 <span className="max-w-[100px] truncate">{currentUser.name}</span>
               </button>
 
               {/* JetTrust Score Badge */}
               <button
-                onClick={onOpenTrustVerification}
+                onClick={handleOpenTrust}
                 className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-900 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-black transition-colors cursor-pointer"
                 title={t.nav.jetTrustCenter}
               >
@@ -300,16 +322,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span>{t.nav.savedSearches}</span>
                   </Link>
 
-                  <button
-                    onClick={() => {
-                      setUserDropdownOpen(false)
-                      onOpenPortfolio?.()
-                    }}
+                  <Link
+                    href="/profile/items"
+                    onClick={() => setUserDropdownOpen(false)}
                     className="w-full text-left px-3 py-2 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-emerald-50 dark:hover:bg-zinc-800 hover:text-emerald-800 dark:hover:text-emerald-400 rounded-xl flex items-center gap-2 cursor-pointer transition-colors"
                   >
                     <ArrowLeftRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>{t.nav.myPortfolio}</span>
-                  </button>
+                  </Link>
+
+                  <Link
+                    href={`/users/${currentUser.id}`}
+                    onClick={() => setUserDropdownOpen(false)}
+                    className="w-full text-left px-3 py-2 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-emerald-50 dark:hover:bg-zinc-800 hover:text-emerald-800 dark:hover:text-emerald-400 rounded-xl flex items-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <UserIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>{language === 'en' ? 'Public Profile' : 'Genel Profilim'}</span>
+                  </Link>
 
                   <button
                     onClick={() => {
@@ -325,7 +354,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     onClick={() => {
                       setUserDropdownOpen(false)
-                      onOpenTrustVerification?.()
+                      handleOpenTrust()
                     }}
                     className="w-full text-left px-3 py-2 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-emerald-50 dark:hover:bg-zinc-800 hover:text-emerald-800 dark:hover:text-emerald-400 rounded-xl flex items-center gap-2 cursor-pointer transition-colors"
                   >
@@ -370,7 +399,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Create Listing CTA */}
           <button
-            onClick={() => (onOpenCreateItem ? onOpenCreateItem() : (window.location.href = '/#kesfet'))}
+            onClick={() => (onOpenCreateItem ? onOpenCreateItem() : router.push('/items/new'))}
             className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-md shadow-emerald-600/20 hover:shadow-lg transition-all cursor-pointer ml-1"
           >
             <PlusCircle className="w-4 h-4" />
@@ -570,6 +599,19 @@ export const Navbar: React.FC<NavbarProps> = ({
       <ForbiddenItemsModal
         isOpen={isForbiddenModalOpen}
         onClose={() => setIsForbiddenModalOpen(false)}
+      />
+      {currentUser && (
+        <EditProfileModal
+          isOpen={isEditProfileOpen}
+          onClose={() => setIsEditProfileOpen(false)}
+          currentUser={currentUser}
+          onUpdateUser={(updated) => setAuthUser(updated)}
+        />
+      )}
+      <TrustVerificationModal
+        isOpen={isTrustModalOpen}
+        onClose={() => setIsTrustModalOpen(false)}
+        currentUser={currentUser}
       />
     </header>
   )

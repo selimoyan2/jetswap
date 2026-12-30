@@ -7,7 +7,6 @@ import {
   X, Plus, Package, ArrowLeftRight, CheckCircle2, Star, MapPin, 
   ShieldCheck, Sparkles, Archive, RefreshCw, ExternalLink, Loader2 
 } from 'lucide-react'
-import { mockCurrentUser, mockMyPortfolio } from '@/data/mockData'
 import { User, ItemCondition } from '@/types'
 import { useLanguage } from '@/i18n'
 import { getConditionLabel } from '@/i18n/helpers'
@@ -41,7 +40,7 @@ export const PortfolioModal: React.FC<PortfolioModalProps> = ({
   currentUser,
 }) => {
   const { t, language } = useLanguage()
-  const activeUser = currentUser || mockCurrentUser
+  const activeUser = currentUser
   const [activeTab, setActiveTab] = useState<PortfolioTab>('AVAILABLE')
   const [items, setItems] = useState<PortfolioModalItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -63,12 +62,11 @@ export const PortfolioModal: React.FC<PortfolioModalProps> = ({
         if (data.success && Array.isArray(data.data)) {
           setItems(data.data)
         } else {
-          // Fallback to mock portfolio if not authenticated or empty
-          setItems(mockMyPortfolio as unknown as PortfolioModalItem[])
+          setItems([])
         }
       })
       .catch(() => {
-        if (isMounted) setItems(mockMyPortfolio as unknown as PortfolioModalItem[])
+        if (isMounted) setItems([])
       })
       .finally(() => {
         if (isMounted) setLoading(false)
@@ -79,7 +77,7 @@ export const PortfolioModal: React.FC<PortfolioModalProps> = ({
     }
   }, [isOpen])
 
-  if (!isOpen) return null
+  if (!isOpen || !activeUser) return null
 
   // Handle Archive Item
   const handleArchive = async (itemId: string) => {

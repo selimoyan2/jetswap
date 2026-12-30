@@ -4,9 +4,10 @@ import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { 
-  ArrowLeftRight, ArrowLeft, Plus, Package, ExternalLink, 
-  Archive, RefreshCw, Loader2, Tag, Sparkles 
+  Plus, Package, ExternalLink, Archive, RefreshCw, Loader2, Tag, Pencil, Trash2, Sparkles 
 } from 'lucide-react'
+import { useLanguage } from '@/i18n'
+import { getConditionLabel } from '@/i18n/helpers'
 
 type PortfolioTab = 'AVAILABLE' | 'PENDING_TRADE' | 'TRADED' | 'ARCHIVED'
 
@@ -25,14 +26,8 @@ interface ProfileItem {
   } | null
 }
 
-const CONDITION_LABELS: Record<string, string> = {
-  BRAND_NEW: 'Sıfır / Kutusunda',
-  LIKE_NEW: 'Sıfıra Yakın',
-  GOOD: 'İyi Durumda',
-  FAIR: 'Kullanılmış',
-}
-
 export default function ProfileItemsPage() {
+  const { language } = useLanguage()
   const [activeTab, setActiveTab] = useState<PortfolioTab>('AVAILABLE')
   const [items, setItems] = useState<ProfileItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -44,7 +39,7 @@ export default function ProfileItemsPage() {
     fetch('/api/items/mine')
       .then(res => {
         if (res.status === 401) {
-          if (active) setError('Bu sayfayı görüntülemek için lütfen giriş yapınız.')
+          if (active) setError(language === 'en' ? 'Please sign in to view your portfolio.' : 'Bu sayfayı görüntülemek için lütfen giriş yapınız.')
           return null
         }
         return res.json()
@@ -57,15 +52,13 @@ export default function ProfileItemsPage() {
       })
       .catch(() => {
         if (active) {
-          setError('İlanlar yüklenirken bir hata oluştu.')
+          setError(language === 'en' ? 'Failed to load listings.' : 'İlanlar yüklenirken bir hata oluştu.')
           setLoading(false)
         }
       })
 
-    return () => {
-      active = false
-    }
-  }, [])
+    return () => { active = false }
+  }, [language])
 
   const handleArchive = async (itemId: string) => {
     setActionLoading(itemId)
@@ -75,8 +68,6 @@ export default function ProfileItemsPage() {
       if (res.ok && data.success) {
         setItems(prev => prev.map(i => i.id === itemId ? { ...i, status: 'ARCHIVED' } : i))
       }
-    } catch (err) {
-      console.error('Archive error:', err)
     } finally {
       setActionLoading(null)
     }
@@ -90,8 +81,25 @@ export default function ProfileItemsPage() {
       if (res.ok && data.success) {
         setItems(prev => prev.map(i => i.id === itemId ? { ...i, status: 'AVAILABLE' } : i))
       }
-    } catch (err) {
-      console.error('Reactivate error:', err)
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const handleDelete = async (itemId: string) => {
+    const ok = window.confirm(
+      language === 'en'
+        ? 'Permanently delete this listing?'
+        : 'Bu ilanı kalıcı olarak silmek istediğinizden emin misiniz?'
+    )
+    if (!ok) return
+    setActionLoading(itemId)
+    try {
+      const res = await fetch(`/api/items/${itemId}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setItems(prev => prev.filter(i => i.id !== itemId))
+      }
     } finally {
       setActionLoading(null)
     }
@@ -103,252 +111,199 @@ export default function ProfileItemsPage() {
   })
 
   const tabCounts = {
-    AVAILABLE: items.filter(i => (i.status === 'AVAILABLE' || i.status === 'ACTIVE')).length,
+    AVAILABLE: items.filter(i => i.status === 'AVAILABLE' || i.status === 'ACTIVE').length,
     PENDING_TRADE: items.filter(i => i.status === 'PENDING_TRADE').length,
     TRADED: items.filter(i => i.status === 'TRADED').length,
     ARCHIVED: items.filter(i => i.status === 'ARCHIVED').length,
   }
 
+  const tabs: { key: PortfolioTab; label: string }[] = [
+    { key: 'AVAILABLE', label: language === 'en' ? 'Active' : 'Aktif İlanlar' },
+    { key: 'PENDING_TRADE', label: language === 'en' ? 'In Trade' : 'Takas Aşamasında' },
+    { key: 'TRADED', label: language === 'en' ? 'Completed' : 'Takaslandı' },
+    { key: 'ARCHIVED', label: language === 'en' ? 'Archived' : 'Arşivlenenler' },
+  ]
+
   return (
-    <div className="min-h-screen bg-zinc-50 flex flex-col font-sans">
-      {/* Header */}
-      <header className="bg-white border-b border-zinc-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-2xl bg-emerald-600 flex items-center justify-center text-white shadow-md shadow-emerald-600/30 group-hover:scale-105 transition-transform">
-              <ArrowLeftRight className="w-5 h-5" />
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-100 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+              <Package className="w-5 h-5" />
             </div>
-            <span className="text-xl font-black tracking-tight text-zinc-900">
-              Jet<span className="text-emerald-600">Swap</span>
-            </span>
-          </Link>
-
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-xs font-bold text-zinc-600 hover:text-emerald-700 bg-zinc-100 hover:bg-emerald-50 px-3.5 py-2 rounded-xl transition-all"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Anasayfa</span>
-          </Link>
+            {language === 'en' ? 'My Swap Portfolio' : 'Takas Portföyüm'}
+          </h1>
+          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
+            {language === 'en'
+              ? 'Manage, edit, archive or publish new swap listings.'
+              : 'İlanlarınızı düzenleyin, arşivleyin veya yeni takas eşyası ekleyin.'}
+          </p>
         </div>
-      </header>
 
-      {/* Main Container */}
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-black text-zinc-900 tracking-tight">
-              Takas Portföyüm & İlanlarım
-            </h1>
-            <p className="text-xs text-zinc-500 mt-1">
-              JetSwap üzerindeki tüm eşyalarınızı, durumlarını ve takas süreçlerinizi buradan yönetin.
-            </p>
-          </div>
-
+        <div className="flex items-center gap-2.5">
           <Link
-            href="/?create=true"
-            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-md shadow-emerald-600/20 transition-all self-start sm:self-auto cursor-pointer"
+            href="/jetmatch"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
+          >
+            <Sparkles className="w-4 h-4 text-amber-500" />
+            <span>JetMatch</span>
+          </Link>
+          <Link
+            href="/items/new"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all"
           >
             <Plus className="w-4 h-4" />
-            <span>Yeni İlan Ekle</span>
+            <span>{language === 'en' ? 'New Listing' : 'Yeni İlan Ekle'}</span>
           </Link>
         </div>
+      </div>
 
-        {error ? (
-          <div className="p-6 bg-white rounded-3xl border border-zinc-200 text-center space-y-3">
-            <p className="text-xs text-red-600 font-bold">{error}</p>
+      {/* Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-zinc-200 dark:border-zinc-800">
+        {tabs.map(tab => (
+          <button
+            key={tab.key}
+            onClick={() => setActiveTab(tab.key)}
+            className={`px-4 py-2.5 text-xs font-bold rounded-t-xl border-b-2 whitespace-nowrap transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === tab.key
+                ? 'border-emerald-600 dark:border-emerald-400 text-emerald-700 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/30'
+                : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span className="px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[10px] font-black">
+              {tabCounts[tab.key]}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="py-20 flex flex-col items-center gap-3 text-zinc-500 dark:text-zinc-400">
+          <Loader2 className="w-7 h-7 animate-spin text-emerald-600" />
+          <p className="text-xs font-semibold">{language === 'en' ? 'Loading portfolio...' : 'Portföy yükleniyor...'}</p>
+        </div>
+      ) : error ? (
+        <div className="p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center space-y-3">
+          <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">{error}</p>
+          <Link href="/login?callbackUrl=/profile/items" className="inline-block px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+            {language === 'en' ? 'Sign In' : 'Giriş Yap'}
+          </Link>
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="p-12 rounded-3xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-3">
+          <Package className="w-10 h-10 text-zinc-300 dark:text-zinc-600 mx-auto" />
+          <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+            {language === 'en' ? 'No listings in this tab yet.' : 'Bu sekmede henüz ilanınız bulunmuyor.'}
+          </p>
+          {activeTab === 'AVAILABLE' && (
             <Link
-              href="/login?callbackUrl=/profile/items"
-              className="inline-block bg-emerald-600 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs"
+              href="/items/new"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
             >
-              Giriş Yap
+              <Plus className="w-4 h-4" />
+              <span>{language === 'en' ? 'Publish Your First Listing' : 'İlk İlanını Yayınla'}</span>
             </Link>
-          </div>
-        ) : (
-          <div className="bg-white rounded-3xl p-6 border border-zinc-200 shadow-sm space-y-6">
-            {/* Tabs */}
-            <div className="flex items-center gap-2 border-b border-zinc-200 pb-3 overflow-x-auto text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setActiveTab('AVAILABLE')}
-                className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer shrink-0 ${
-                  activeTab === 'AVAILABLE'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-zinc-600 hover:bg-zinc-100'
-                }`}
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredItems.map(item => {
+            const cover = item.images && item.images.length > 0 ? item.images[0] : ''
+            return (
+              <div
+                key={item.id}
+                className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col"
               >
-                <span>Takasa Açık</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${activeTab === 'AVAILABLE' ? 'bg-emerald-700 text-white' : 'bg-zinc-200 text-zinc-700'}`}>
-                  {tabCounts.AVAILABLE}
-                </span>
-              </button>
+                <div className="relative h-44 w-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+                  {cover ? (
+                    <Image
+                      src={cover}
+                      alt={item.title}
+                      fill
+                      unoptimized={cover.startsWith('data:')}
+                      className="object-cover"
+                    />
+                  ) : (
+                    <Package className="w-10 h-10 text-zinc-400 dark:text-zinc-600" />
+                  )}
+                  <span className="absolute top-3 left-3 text-[10px] font-bold px-2.5 py-0.5 rounded-lg bg-black/75 text-white">
+                    {getConditionLabel(item.condition, language)}
+                  </span>
+                </div>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab('PENDING_TRADE')}
-                className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer shrink-0 ${
-                  activeTab === 'PENDING_TRADE'
-                    ? 'bg-amber-600 text-white shadow-xs'
-                    : 'text-zinc-600 hover:bg-zinc-100'
-                }`}
-              >
-                <span>Takas Sürecinde</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${activeTab === 'PENDING_TRADE' ? 'bg-amber-700 text-white' : 'bg-zinc-200 text-zinc-700'}`}>
-                  {tabCounts.PENDING_TRADE}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('TRADED')}
-                className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer shrink-0 ${
-                  activeTab === 'TRADED'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-zinc-600 hover:bg-zinc-100'
-                }`}
-              >
-                <span>Takaslandı</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${activeTab === 'TRADED' ? 'bg-blue-700 text-white' : 'bg-zinc-200 text-zinc-700'}`}>
-                  {tabCounts.TRADED}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('ARCHIVED')}
-                className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer shrink-0 ${
-                  activeTab === 'ARCHIVED'
-                    ? 'bg-zinc-800 text-white shadow-xs'
-                    : 'text-zinc-600 hover:bg-zinc-100'
-                }`}
-              >
-                <span>Arşiv</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${activeTab === 'ARCHIVED' ? 'bg-zinc-700 text-white' : 'bg-zinc-200 text-zinc-700'}`}>
-                  {tabCounts.ARCHIVED}
-                </span>
-              </button>
-            </div>
-
-            {/* List */}
-            {loading ? (
-              <div className="py-16 text-center text-zinc-400 flex flex-col items-center justify-center gap-2">
-                <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
-                <span className="text-xs font-semibold">İlanlarınız yükleniyor...</span>
-              </div>
-            ) : filteredItems.length === 0 ? (
-              <div className="py-16 text-center bg-zinc-50 rounded-2xl border border-dashed border-zinc-200 p-8 space-y-3">
-                <Package className="w-12 h-12 text-zinc-300 mx-auto" />
-                <h3 className="font-bold text-sm text-zinc-800">
-                  {activeTab === 'AVAILABLE' ? 'Takasa açık eşyanız bulunmuyor.' :
-                   activeTab === 'ARCHIVED' ? 'Arşivlenmiş ilanınız bulunmuyor.' :
-                   activeTab === 'TRADED' ? 'Henüz tamamlanmış bir takasınız yok.' :
-                   'Şu anda takas sürecinde bir eşyanız yok.'}
-                </h3>
-                {activeTab === 'AVAILABLE' && (
-                  <Link
-                    href="/?create=true"
-                    className="inline-flex items-center gap-1.5 bg-emerald-600 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs hover:bg-emerald-700"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Hemen İlan Ekle</span>
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {filteredItems.map((item: ProfileItem) => (
-                  <div
-                    key={item.id}
-                    className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:border-emerald-300 transition-all"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className="relative w-18 h-18 rounded-xl overflow-hidden shrink-0 border border-zinc-200 bg-white">
-                        <Image
-                          src={item.images?.[0] || 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=600&auto=format&fit=crop&q=80'}
-                          alt={item.title}
-                          fill
-                          sizes="72px"
-                          className="object-cover"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap mb-1">
-                          {item.category && (
-                            <span className="text-[10px] font-bold uppercase bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-md flex items-center gap-1">
-                              <Tag className="w-3 h-3" />
-                              {item.category.nameTr}
-                            </span>
-                          )}
-                          <span className="text-[10px] font-bold uppercase bg-zinc-200 text-zinc-700 px-2 py-0.5 rounded-md">
-                            {CONDITION_LABELS[item.condition] || item.condition}
-                          </span>
-                        </div>
-                        <h4 className="font-extrabold text-sm text-zinc-900 truncate">{item.title}</h4>
-                        <div className="flex items-center gap-1 text-xs text-emerald-800 font-medium mt-1">
-                          <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="truncate"><strong>Aranan:</strong> {item.targetDescription}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0 flex-wrap">
-                      {(item.status === 'AVAILABLE' || item.status === 'ACTIVE') && (
-                        <Link
-                          href={`/jetmatch?itemId=${item.id}`}
-                          className="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold px-3 py-2 rounded-xl shadow-2xs flex items-center gap-1.5 transition-colors"
-                          title="Bu ilan için JetMatch takas eşleşmelerini gör"
-                        >
-                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                          <span>JetMatch&apos;i Gör</span>
-                        </Link>
-                      )}
-
-                      <Link
-                        href={`/items/${item.id}`}
-                        target="_blank"
-                        className="text-xs bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 font-semibold px-3 py-2 rounded-xl shadow-2xs flex items-center gap-1"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Görüntüle</span>
-                      </Link>
-
-                      {item.status === 'ARCHIVED' ? (
-                        <button
-                          type="button"
-                          disabled={actionLoading === item.id}
-                          onClick={() => handleReactivate(item.id)}
-                          className="text-xs bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold px-3 py-2 rounded-xl shadow-xs flex items-center gap-1 cursor-pointer"
-                        >
-                          {actionLoading === item.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <RefreshCw className="w-3.5 h-3.5" />
-                          )}
-                          <span>Yayınla</span>
-                        </button>
-                      ) : (item.status === 'AVAILABLE' || item.status === 'ACTIVE') ? (
-                        <button
-                          type="button"
-                          disabled={actionLoading === item.id}
-                          onClick={() => handleArchive(item.id)}
-                          className="text-xs bg-zinc-200 hover:bg-zinc-300 disabled:opacity-50 text-zinc-700 font-semibold px-3 py-2 rounded-xl shadow-2xs flex items-center gap-1 cursor-pointer"
-                        >
-                          {actionLoading === item.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Archive className="w-3.5 h-3.5" />
-                          )}
-                          <span>Arşivle</span>
-                        </button>
-                      ) : null}
-                    </div>
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    {item.category && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mb-1">
+                        <Tag className="w-3 h-3" />
+                        {language === 'en' ? (item.category.nameEn || item.category.nameTr) : item.category.nameTr}
+                      </span>
+                    )}
+                    <h3 className="font-extrabold text-sm text-zinc-900 dark:text-zinc-100 line-clamp-1">{item.title}</h3>
+                    {item.targetDescription && (
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-1">{item.targetDescription}</p>
+                    )}
                   </div>
-                ))}
+
+                  <div className="flex items-center gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                    <Link
+                      href={`/items/${item.id}`}
+                      className="flex-1 py-2 px-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-[11px] font-bold flex items-center justify-center gap-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{language === 'en' ? 'View' : 'Gör'}</span>
+                    </Link>
+
+                    <Link
+                      href={`/items/${item.id}/edit`}
+                      className="flex-1 py-2 px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold flex items-center justify-center gap-1"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>{language === 'en' ? 'Edit' : 'Düzenle'}</span>
+                    </Link>
+
+                    {(item.status === 'AVAILABLE' || item.status === 'ACTIVE') && (
+                      <button
+                        onClick={() => handleArchive(item.id)}
+                        disabled={actionLoading === item.id}
+                        title={language === 'en' ? 'Archive' : 'Arşivle'}
+                        className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-amber-100 dark:hover:bg-amber-950/50 text-zinc-600 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 cursor-pointer disabled:opacity-50"
+                      >
+                        {actionLoading === item.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+
+                    {item.status === 'ARCHIVED' && (
+                      <button
+                        onClick={() => handleReactivate(item.id)}
+                        disabled={actionLoading === item.id}
+                        title={language === 'en' ? 'Reactivate' : 'Yeniden Yayınla'}
+                        className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 text-emerald-700 dark:text-emerald-400 cursor-pointer disabled:opacity-50"
+                      >
+                        {actionLoading === item.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+
+                    {item.status !== 'PENDING_TRADE' && (
+                      <button
+                        onClick={() => handleDelete(item.id)}
+                        disabled={actionLoading === item.id}
+                        title={language === 'en' ? 'Delete' : 'Sil'}
+                        className="p-2 rounded-xl bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
-        )}
-      </main>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

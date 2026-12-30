@@ -6,6 +6,7 @@ import { LanguageProvider } from "@/i18n";
 import { COOKIE_NAME, DEFAULT_LOCALE, isValidLocale, getLocaleDirection, SupportedLanguage } from "@/i18n/config";
 import { ThemeProvider } from "@/theme";
 import { THEME_COOKIE_NAME, DEFAULT_THEME, isValidTheme, Theme, THEME_STORAGE_KEY } from "@/theme/config";
+import { AuthProvider } from "@/context/auth-context";
 import { GlobalAppShell } from "@/components/shell/global-app-shell";
 import { WebSiteJsonLd, OrganizationJsonLd } from "@/components/seo/json-ld";
 
@@ -133,9 +134,11 @@ export default async function RootLayout({
       <body className="min-h-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-150">
         <LanguageProvider initialLocale={initialLocale}>
           <ThemeProvider initialTheme={initialTheme}>
-            <GlobalAppShell>
-              {children}
-            </GlobalAppShell>
+            <AuthProvider>
+              <GlobalAppShell>
+                {children}
+              </GlobalAppShell>
+            </AuthProvider>
           </ThemeProvider>
         </LanguageProvider>
       </body>

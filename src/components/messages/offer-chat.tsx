@@ -10,9 +10,42 @@ import {
   Loader2,
   Lock,
   User as UserIcon,
+  MapPin,
+  Calendar,
+  ShieldCheck,
+  ExternalLink,
 } from 'lucide-react'
 import { TradeOfferStatus } from '@prisma/client'
 import { SerializedTradeMessage } from '@/lib/messages/types'
+import { useLanguage } from '@/i18n'
+
+const QUICK_REPLIES_TR = [
+  'Ürünün kutusu ve faturası duruyor mu?',
+  'Elden teslim için hangi semt/AVM uygun?',
+  'Çalışır durumunu gösteren detaylı bilgi paylaşabilir misiniz?',
+]
+
+const QUICK_REPLIES_EN = [
+  'Do you still have the original box and receipt?',
+  'Which public safe zone works best for handover?',
+  'Could you share more details about its condition?',
+]
+
+const SAFE_MEETUP_SPOTS = [
+  'Zorlu Center AVM (İstanbul)',
+  'İstinyePark AVM (İstanbul)',
+  'Kanyon AVM (İstanbul)',
+  'Akasya AVM (İstanbul)',
+  'Ankamall AVM (Ankara)',
+  'Optimum AVM (İzmir)',
+  'Metro İstasyonu Ana Giriş (Kameralı Alan)',
+]
+
+function parseMeetupCard(content: string): { place: string; date: string; time: string } | null {
+  const match = content.match(/^\[MEETUP\|([^|]+)\|([^|]+)\|([^|\]]+)\]$/)
+  if (!match) return null
+  return { place: match[1].trim(), date: match[2].trim(), time: match[3].trim() }
+}
 
 interface OfferChatProps {
   offerId: string
@@ -50,6 +83,8 @@ function formatMessageTime(isoString: string): string {
 }
 
 export function OfferChat({ offerId, offerStatus }: OfferChatProps) {
+  const { language } = useLanguage()
+  const isEn = language === 'en'
   const [messages, setMessages] = useState<SerializedTradeMessage[]>([])
   const [canSendMessage, setCanSendMessage] = useState(
     offerStatus === 'PENDING' || offerStatus === 'ACCEPTED'
@@ -58,6 +93,13 @@ export function OfferChat({ offerId, offerStatus }: OfferChatProps) {
   const [sending, setSending] = useState(false)
   const [inputContent, setInputContent] = useState('')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [showMeetupPicker, setShowMeetupPicker] = useState(false)
+  const [meetupPlace, setMeetupPlace] = useState(SAFE_MEETUP_SPOTS[0])
+  const [meetupDate, setMeetupDate] = useState(() => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    return tomorrow.toISOString().split('T')[0]
+  })
+  const [meetupTime, setMeetupTime] = useState('15:00')
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
@@ -272,16 +314,54 @@ export function OfferChat({ offerId, offerStatus }: OfferChatProps) {
                     {isMine ? 'Sen' : msg.sender.name}
                   </div>
 
-                  <div
-                    className={`rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words ${
-                      isMine
-                        ? 'bg-emerald-600 text-white rounded-br-none shadow-xs'
-                        : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-bl-none'
-                    }`}
-                  >
-                    {/* Render plain text safely without dangerouslySetInnerHTML */}
-                    {msg.content}
-                  </div>
+                  {(() => {
+                    const meetup = parseMeetupCard(msg.content)
+                    if (meetup) {
+                      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(meetup.place)}`
+                      return (
+                        <div className="rounded-2xl p-3.5 bg-emerald-50 dark:bg-emerald-950/60 border-2 border-emerald-300 dark:border-emerald-800 text-left space-y-2 shadow-xs">
+                          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                            <span>{isEn ? 'Safe Meetup Proposal' : 'Güvenli Buluşma Önerisi'}</span>
+                          </div>
+                          <div className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{meetup.place}</span>
+                          </div>
+                          <div className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 flex items-center gap-3">
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar className="w-3 h-3 text-emerald-600" />
+                              {meetup.date}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-emerald-600" />
+                              {meetup.time}
+                            </span>
+                          </div>
+                          <a
+                            href={mapUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline pt-1"
+                          >
+                            <span>{isEn ? 'Open in Maps' : 'Haritada Gör'}</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      )
+                    }
+                    return (
+                      <div
+                        className={`rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                          isMine
+                            ? 'bg-emerald-600 text-white rounded-br-none shadow-xs'
+                            : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 rounded-bl-none'
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
+                    )
+                  })()}
 
                   <div
                     className={`flex items-center gap-1 text-[10px] text-zinc-400 dark:text-zinc-500 px-1 ${
@@ -313,6 +393,81 @@ export function OfferChat({ offerId, offerStatus }: OfferChatProps) {
           onSubmit={handleSendMessage}
           className="p-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex flex-col gap-2"
         >
+          {/* Quick Replies & Safe Meetup Toggle */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setShowMeetupPicker(!showMeetupPicker)}
+              className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                showMeetupPicker
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+              }`}
+            >
+              <MapPin className="w-3 h-3" />
+              <span>{isEn ? 'Propose Safe Meetup' : 'Güvenli Buluşma Öner'}</span>
+            </button>
+            {(isEn ? QUICK_REPLIES_EN : QUICK_REPLIES_TR).map((q, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setInputContent(q)}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-400 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+
+          {/* Safe Meetup Picker Panel */}
+          {showMeetupPicker && (
+            <div className="p-3 rounded-xl bg-white dark:bg-zinc-950 border border-emerald-200 dark:border-emerald-800/80 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+              <div className="sm:col-span-2">
+                <label className="text-[10px] font-bold text-zinc-500 uppercase block mb-1">
+                  {isEn ? 'Safe Public Spot' : 'Kameralı Güvenli Nokta'}
+                </label>
+                <select
+                  value={meetupPlace}
+                  onChange={e => setMeetupPlace(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-800 dark:text-zinc-200"
+                >
+                  {SAFE_MEETUP_SPOTS.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-zinc-500 uppercase block mb-1">
+                  {isEn ? 'Date' : 'Tarih'}
+                </label>
+                <input
+                  type="date"
+                  value={meetupDate}
+                  onChange={e => setMeetupDate(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-800 dark:text-zinc-200"
+                />
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="time"
+                  value={meetupTime}
+                  onChange={e => setMeetupTime(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-800 dark:text-zinc-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInputContent(`[MEETUP|${meetupPlace}|${meetupDate}|${meetupTime}]`)
+                    setShowMeetupPicker(false)
+                  }}
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  {isEn ? 'Insert' : 'Ekle'}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="relative">
             <textarea
               value={inputContent}

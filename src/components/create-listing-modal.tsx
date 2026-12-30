@@ -8,6 +8,7 @@ import { TradeItem, ItemCondition, TradeMethod } from '@/types'
 import { detectCashKeywords } from '@/lib/cashFilter'
 import { useLanguage } from '@/i18n'
 import { getConditionLabel, getTradeMethodLabel } from '@/i18n/helpers'
+import { ImageUploader } from '@/components/image-uploader'
 
 interface FormWant {
   id: string
@@ -58,7 +59,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   ])
   const [targetDescription, setTargetDescription] = useState('')
   const [openToOffers, setOpenToOffers] = useState(false)
-  const [imageUrl, setImageUrl] = useState('https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=600&auto=format&fit=crop&q=80')
+  const [images, setImages] = useState<string[]>([])
   const [isSuccess, setIsSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
   const [serverError, setServerError] = useState('')
@@ -142,7 +143,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         categoryId: category,
         condition,
         tradeMethod,
-        images: [imageUrl],
+        images,
         city: city.trim(),
         country: country.trim() || 'TR',
         targetCategories: wantsList.map(w => w.categoryId),
@@ -184,6 +185,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
     setTitle('')
     setDescription('')
     setTargetDescription('')
+    setImages([])
     setWantsList([
       {
         id: 'want-1',
@@ -201,21 +203,21 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-zinc-200">
+      <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-zinc-200 dark:border-zinc-800">
         {/* Header */}
-        <div className="sticky top-0 bg-white/95 backdrop-blur-md px-6 py-4 border-b border-zinc-100 flex items-center justify-between z-10">
+        <div className="sticky top-0 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between z-10">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
               <Plus className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-extrabold text-base text-zinc-900">{t.createListing.modalTitle}</h3>
-              <p className="text-xs text-zinc-500">{t.createListing.modalSubtitle}</p>
+              <h3 className="font-extrabold text-base text-zinc-900 dark:text-zinc-100">{t.createListing.modalTitle}</h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">{t.createListing.modalSubtitle}</p>
             </div>
           </div>
           <button
             onClick={handleResetAndClose}
-            className="p-1.5 text-zinc-400 hover:text-zinc-700 rounded-full hover:bg-zinc-100 cursor-pointer"
+            className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -262,6 +264,9 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Real Multi-Image Uploader */}
+            <ImageUploader images={images} onChange={setImages} maxImages={6} />
 
             {/* Title */}
             <div>

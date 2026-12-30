@@ -1,10 +1,11 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { X, User as UserIcon, Phone, MapPin, Building, ShieldCheck, Check, Sparkles, Truck, HandMetal, ArrowLeftRight, Globe } from 'lucide-react'
-import { User, TradeMethod } from '@/types'
+import { X, User as UserIcon, Phone, MapPin, Building, ShieldCheck, Check, Globe, Loader2, AlertCircle } from 'lucide-react'
+import { User } from '@/types'
 import { COUNTRIES, TURKEY_CITIES } from '@/data/locations'
 import { useLanguage } from '@/i18n'
+import { useAuth } from '@/context/auth-context'
 
 interface EditProfileModalProps {
   isOpen: boolean
@@ -28,14 +29,16 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   currentUser,
   onUpdateUser,
 }) => {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
+  const { setUser } = useAuth()
   const [name, setName] = useState(currentUser.name)
   const [phone, setPhone] = useState(currentUser.phone || '')
   const [country, setCountry] = useState(currentUser.country || 'TR')
   const [city, setCity] = useState(currentUser.city || 'İstanbul')
-  const [district, setDistrict] = useState(currentUser.district || '')
-  const [selectedAvatar, setSelectedAvatar] = useState(currentUser.avatar)
-  const [tradeMethod, setTradeMethod] = useState<TradeMethod>('BOTH')
+  const [bio, setBio] = useState((currentUser as User & { bio?: string }).bio || '')
+  const [selectedAvatar, setSelectedAvatar] = useState(currentUser.avatar || '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   const [savedSuccess, setSavedSuccess] = useState(false)
 
   useEffect(() => {
@@ -43,50 +46,70 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     setPhone(currentUser.phone || '')
     setCountry(currentUser.country || 'TR')
     setCity(currentUser.city || 'İstanbul')
-    setDistrict(currentUser.district || '')
-    setSelectedAvatar(currentUser.avatar)
-  }, [currentUser])
+    setBio((currentUser as User & { bio?: string }).bio || '')
+    setSelectedAvatar(currentUser.avatar || '')
+    setError('')
+  }, [currentUser, isOpen])
 
   if (!isOpen) return null
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
+    setError('')
+    setSaving(true)
 
-    const updated: User = {
-      ...currentUser,
-      name: name.trim(),
-      phone: phone.trim(),
-      country,
-      city: city.trim(),
-      district: district.trim(),
-      avatar: selectedAvatar,
+    try {
+      const res = await fetch('/api/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          phone: phone.trim(),
+          country,
+          city: city.trim(),
+          bio: bio.trim(),
+          avatar: selectedAvatar,
+        }),
+      })
+      const data = await res.json()
+
+      if (!res.ok || !data.success) {
+        setError(data?.error?.message || (language === 'en' ? 'Failed to update profile.' : 'Profil güncellenemedi.'))
+        setSaving(false)
+        return
+      }
+
+      setUser(data.data)
+      onUpdateUser(data.data)
+      setSavedSuccess(true)
+      setTimeout(() => {
+        setSavedSuccess(false)
+        onClose()
+      }, 1000)
+    } catch {
+      setError(language === 'en' ? 'Connection error. Please try again.' : 'Bağlantı hatası. Lütfen tekrar deneyin.')
+    } finally {
+      setSaving(false)
     }
-
-    onUpdateUser(updated)
-    setSavedSuccess(true)
-    setTimeout(() => {
-      setSavedSuccess(false)
-      onClose()
-    }, 1200)
   }
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-zinc-200">
+    <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-zinc-200 dark:border-zinc-800">
         {/* Header */}
-        <div className="sticky top-0 bg-white/95 backdrop-blur-md px-6 py-4 border-b border-zinc-100 flex items-center justify-between z-10">
+        <div className="sticky top-0 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md px-6 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between z-10">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400 flex items-center justify-center font-bold">
               <UserIcon className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-black text-base text-zinc-900">{t.profile.title}</h3>
-              <p className="text-[11px] text-zinc-500">{t.profile.subtitle}</p>
+              <h3 className="font-black text-base text-zinc-900 dark:text-zinc-100">{t.profile.title}</h3>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t.profile.subtitle}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-zinc-400 hover:text-zinc-700 rounded-full hover:bg-zinc-100 cursor-pointer"
+            className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -94,17 +117,24 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
         {savedSuccess ? (
           <div className="p-8 text-center space-y-3">
-            <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto animate-bounce">
+            <div className="w-16 h-16 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto animate-bounce">
               <Check className="w-8 h-8" />
             </div>
-            <h4 className="text-lg font-black text-zinc-900">{t.profile.savedSuccess}</h4>
-            <p className="text-xs text-zinc-600">{t.common.success}</p>
+            <h4 className="text-lg font-black text-zinc-900 dark:text-zinc-100">{t.profile.savedSuccess}</h4>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">{t.common.success}</p>
           </div>
         ) : (
           <form onSubmit={handleSave} className="p-6 space-y-4">
+            {error && (
+              <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
             {/* Avatar Seçimi */}
             <div>
-              <label className="text-xs font-bold text-zinc-700 block mb-2">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-2">
                 {t.profile.selectAvatar}
               </label>
               <div className="flex items-center gap-3 overflow-x-auto pb-1">
@@ -114,9 +144,9 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     type="button"
                     onClick={() => setSelectedAvatar(img)}
                     className={`relative w-12 h-12 rounded-2xl overflow-hidden border-2 transition-all cursor-pointer shrink-0 ${
-                      selectedAvatar === img 
-                        ? 'border-emerald-600 ring-4 ring-emerald-500/20 scale-105' 
-                        : 'border-zinc-200 hover:border-zinc-300'
+                      selectedAvatar === img
+                        ? 'border-emerald-600 ring-4 ring-emerald-500/20 scale-105'
+                        : 'border-zinc-200 dark:border-zinc-700 hover:border-zinc-300 dark:hover:border-zinc-600'
                     }`}
                   >
                     <img src={img} alt="Avatar" className="w-full h-full object-cover" />
@@ -127,7 +157,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
             {/* Ad & Soyad */}
             <div>
-              <label className="text-xs font-bold text-zinc-700 block mb-1">
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
                 {t.profile.fullName} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
@@ -136,7 +166,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   required
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium"
                 />
                 <UserIcon className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
               </div>
@@ -144,55 +174,65 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
             {/* Telefon */}
             <div>
-              <label className="text-xs font-bold text-zinc-700 block mb-1">
-                {t.profile.phone} <span className="text-red-500">*</span>
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                {t.profile.phone}
                 <span className="text-[10px] text-zinc-400 font-normal ml-1">{t.auth.phoneHint}</span>
               </label>
               <div className="relative">
                 <input
                   type="tel"
-                  required
                   value={phone}
                   onChange={e => setPhone(e.target.value)}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium"
+                  placeholder="+90 5XX XXX XX XX"
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium"
                 />
                 <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
               </div>
             </div>
 
-            {/* Ülke Seçimi */}
+            {/* Hakkımda / Bio */}
             <div>
-              <label className="text-xs font-bold text-zinc-700 block mb-1">
-                {t.profile.country} <span className="text-red-500">*</span>
+              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                {language === 'en' ? 'Short Bio' : 'Kısa Biyografi'}
               </label>
-              <div className="relative">
-                <select
-                  value={country}
-                  onChange={e => {
-                    const val = e.target.value
-                    setCountry(val)
-                    if (val === 'TR') {
-                      setCity('İstanbul')
-                    } else {
-                      setCity('')
-                    }
-                  }}
-                  className="w-full bg-zinc-50 border border-zinc-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium cursor-pointer"
-                >
-                  {COUNTRIES.map(c => (
-                    <option key={c.code} value={c.code}>
-                      {c.flag} {c.name}
-                    </option>
-                  ))}
-                </select>
-                <Globe className="w-4 h-4 text-zinc-400 absolute left-3 top-3 pointer-events-none" />
-              </div>
+              <textarea
+                rows={2}
+                value={bio}
+                onChange={e => setBio(e.target.value)}
+                placeholder={language === 'en' ? 'Tell other swappers what you usually trade...' : 'Genelde hangi tür eşyaları takasladığınızı kısaca yazın...'}
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium resize-none"
+              />
             </div>
 
-            {/* Konum: Şehir & İlçe */}
+            {/* Ülke & Şehir */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-bold text-zinc-700 block mb-1">
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                  {t.profile.country} <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={country}
+                    onChange={e => {
+                      const val = e.target.value
+                      setCountry(val)
+                      if (val === 'TR') setCity('İstanbul')
+                      else setCity('')
+                    }}
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium cursor-pointer"
+                  >
+                    {COUNTRIES.map(c => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag} {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Globe className="w-4 h-4 text-zinc-400 absolute left-3 top-3 pointer-events-none" />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
                   {t.profile.city} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
@@ -200,7 +240,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     <select
                       value={city}
                       onChange={e => setCity(e.target.value)}
-                      className="w-full bg-zinc-50 border border-zinc-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium cursor-pointer"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium cursor-pointer"
                     >
                       {TURKEY_CITIES.map(c => (
                         <option key={c} value={c}>{c}</option>
@@ -213,94 +253,32 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                       value={city}
                       onChange={e => setCity(e.target.value)}
                       placeholder={t.auth.cityPlaceholder}
-                      className="w-full bg-zinc-50 border border-zinc-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium"
                     />
                   )}
                   <Building className="w-4 h-4 text-zinc-400 absolute left-3 top-3 pointer-events-none" />
                 </div>
               </div>
-
-              <div>
-                <label className="text-xs font-bold text-zinc-700 block mb-1">
-                  {t.profile.district} <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    required
-                    value={district}
-                    onChange={e => setDistrict(e.target.value)}
-                    placeholder={t.auth.districtPlaceholder}
-                    className="w-full bg-zinc-50 border border-zinc-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-zinc-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 font-medium"
-                  />
-                  <MapPin className="w-4 h-4 text-zinc-400 absolute left-3 top-3 pointer-events-none" />
-                </div>
-              </div>
-            </div>
-
-            {/* Tercih Edilen Takas Yöntemi */}
-            <div>
-              <label className="text-xs font-bold text-zinc-700 block mb-1.5">
-                {t.profile.tradePreference}
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTradeMethod('HAND_TO_HAND')}
-                  className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                    tradeMethod === 'HAND_TO_HAND'
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                      : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300'
-                  }`}
-                >
-                  <HandMetal className="w-4 h-4 text-emerald-600" />
-                  <span>{t.tradeMethods.HAND_TO_HAND}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTradeMethod('CARGO_ONLY')}
-                  className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                    tradeMethod === 'CARGO_ONLY'
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                      : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300'
-                  }`}
-                >
-                  <Truck className="w-4 h-4 text-teal-600" />
-                  <span>{t.tradeMethods.CARGO_ONLY}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTradeMethod('BOTH')}
-                  className={`p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                    tradeMethod === 'BOTH'
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                      : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300'
-                  }`}
-                >
-                  <ArrowLeftRight className="w-4 h-4 text-emerald-700" />
-                  <span>{t.tradeMethods.BOTH}</span>
-                </button>
-              </div>
             </div>
 
             {/* JetTrust Bilgi Kutusu */}
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-[11px] text-emerald-900 flex items-center justify-between">
+            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 rounded-2xl text-[11px] text-emerald-900 dark:text-emerald-300 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                 <span>{t.trustCenter.currentScore}:</span>
               </div>
-              <span className="font-black text-emerald-800 bg-white px-2 py-0.5 rounded-md border border-emerald-300">
+              <span className="font-black text-emerald-800 dark:text-emerald-200 bg-white dark:bg-zinc-900 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-800">
                 {currentUser.jetTrust}/100
               </span>
             </div>
 
             <button
               type="submit"
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs py-3.5 rounded-xl shadow-md transition-all cursor-pointer"
+              disabled={saving}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs py-3.5 rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
             >
-              {t.profile.saveChanges}
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{t.profile.saveChanges}</span>
             </button>
           </form>
         )}

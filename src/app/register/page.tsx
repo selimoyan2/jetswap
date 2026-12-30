@@ -72,26 +72,26 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link href="/" className="inline-flex items-center gap-2 mb-4 group">
           <div className="w-10 h-10 rounded-2xl bg-emerald-600 flex items-center justify-center text-white shadow-md shadow-emerald-600/30 group-hover:scale-105 transition-transform">
             <ArrowLeftRight className="w-5 h-5" />
           </div>
-          <span className="text-2xl font-black tracking-tight text-zinc-900">
-            Jet<span className="text-emerald-600">Swap</span>
+          <span className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-100">
+            Jet<span className="text-emerald-600 dark:text-emerald-400">Swap</span>
           </span>
         </Link>
-        <h2 className="text-2xl font-extrabold text-zinc-900 tracking-tight">
+        <h2 className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight">
           Yeni Hesap Oluştur
         </h2>
-        <p className="mt-1.5 text-xs text-zinc-600">
+        <p className="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">
           Para Yok. Takas Var. Sıfır nakit takas topluluğuna katılın.
         </p>
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
-        <div className="bg-white py-8 px-6 shadow-xl rounded-3xl sm:px-10 border border-zinc-200/80">
+        <div className="bg-white dark:bg-zinc-900 py-8 px-6 shadow-xl rounded-3xl sm:px-10 border border-zinc-200/80 dark:border-zinc-800">
           {success ? (
             <div className="text-center py-6 space-y-3">
               <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">

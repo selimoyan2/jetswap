@@ -9,7 +9,7 @@ import { SmartMatchAlert } from '@/components/smart-match-alert'
 import { CategoryBar } from '@/components/category-bar'
 import { ItemCard } from '@/components/item-card'
 import { HowItWorks } from '@/components/how-it-works'
-import { TradeOfferModal } from '@/components/trade-offer-modal'
+import { CreateOfferModal } from '@/components/offers/create-offer-modal'
 import { PortfolioModal } from '@/components/portfolio-modal'
 import { CreateListingModal } from '@/components/create-listing-modal'
 import { ReportModal } from '@/components/report-modal'
@@ -21,7 +21,8 @@ import { UserSanctionBanner } from '@/components/user-sanction-banner'
 import { SanctionRestrictionModal } from '@/components/sanction-restriction-modal'
 import { isUserTradeRestricted } from '@/data/mockReports'
 import { AdBanner } from '@/components/ads/ad-banner'
-import { mockMyPortfolio, mockCurrentUser } from '@/data/mockData'
+import { useAuth } from '@/context/auth-context'
+import { useRouter } from 'next/navigation'
 import { TradeItem, TimeFilterScope, LocationFilterScope, User, Category } from '@/types'
 import { QuickTimeFilter } from '@/components/quick-time-filter'
 import FlashTradeShowcase from '@/components/flash-trade-showcase'
@@ -33,11 +34,15 @@ import { useLanguage } from '@/i18n'
 
 export default function HomePage() {
   const { t, language } = useLanguage()
-  // Current logged in user (null = Guest / Visitor)
-  const [currentUser, setCurrentUser] = useState<User | null>(null)
+  const router = useRouter()
+  const { user: currentUser, setUser: setCurrentUser, refreshUser, logout } = useAuth()
 
   const [items, setItems] = useState<TradeItem[]>([])
   const [isLoadingItems, setIsLoadingItems] = useState(true)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [hasMoreItems, setHasMoreItems] = useState(false)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [sortBy, setSortBy] = useState<'newest' | 'trust' | 'views'>('newest')
   const [dbCategories, setDbCategories] = useState<Category[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
@@ -73,25 +78,21 @@ export default function HomePage() {
     actionType: 'TRADE_OFFER'
   })
 
-  // Check saved session on mount & fetch real DB items
+  // Check first-listing prompt on login & fetch real DB items
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('jetswap_active_user')
-      if (stored) {
-        const parsed = JSON.parse(stored)
-        if (parsed && parsed.id) {
-          setCurrentUser(parsed)
-          // Yeni üye ilk girdiğinde ilan penceresi kontrolü
-          const pendingFirstListing = sessionStorage.getItem('jetswap_first_listing_prompt')
-          if (pendingFirstListing === 'true') {
-            setIsFirstListingWelcome(true)
-            setIsCreateListingOpen(true)
-            sessionStorage.removeItem('jetswap_first_listing_prompt')
-          }
+    if (currentUser?.id) {
+      try {
+        const pendingFirstListing = sessionStorage.getItem('jetswap_first_listing_prompt')
+        if (pendingFirstListing === 'true') {
+          setIsFirstListingWelcome(true)
+          setIsCreateListingOpen(true)
+          sessionStorage.removeItem('jetswap_first_listing_prompt')
         }
-      }
-    } catch {}
+      } catch {}
+    }
+  }, [currentUser?.id])
 
+  useEffect(() => {
     // Parse URL search parameters for saved search reconstruction
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search)
@@ -194,8 +195,12 @@ export default function HomePage() {
             }
           })
           setItems(mapped)
+          const total = data.meta?.total ?? mapped.length
+          setHasMoreItems(mapped.length < total)
+          setCurrentPage(1)
         } else {
           setItems([])
+          setHasMoreItems(false)
         }
       })
       .catch(err => {
@@ -209,11 +214,9 @@ export default function HomePage() {
     return () => { isMounted = false }
   }, [language])
 
-  const handleAuthSuccess = (user: User, isNewRegistration?: boolean) => {
+  const handleAuthSuccess = async (user: User, isNewRegistration?: boolean) => {
     setCurrentUser(user)
-    try {
-      localStorage.setItem('jetswap_active_user', JSON.stringify(user))
-    } catch {}
+    await refreshUser()
 
     // Yeni üye sisteme ilk girdiğinde hemen elindeki eşyayı girmesi için pencere açılsın
     if (isNewRegistration) {
@@ -226,17 +229,11 @@ export default function HomePage() {
   }
 
   const handleLogout = () => {
-    setCurrentUser(null)
-    try {
-      localStorage.removeItem('jetswap_active_user')
-    } catch {}
+    logout()
   }
 
   const handleUpdateUser = (updated: User) => {
     setCurrentUser(updated)
-    try {
-      localStorage.setItem('jetswap_active_user', JSON.stringify(updated))
-    } catch {}
   }
 
   // Scope counts for QuickTimeFilter
@@ -252,9 +249,91 @@ export default function HomePage() {
     }
   }, [items, currentUser])
 
-  // Filtered items (Kategori, Alt Kategori, Zaman & Konum Filtreleme)
+  const handleLoadMore = async () => {
+    if (isLoadingMore || !hasMoreItems) return
+    setIsLoadingMore(true)
+    const nextPage = currentPage + 1
+    try {
+      const res = await fetch(`/api/items?limit=50&page=${nextPage}`)
+      const data = await res.json()
+      if (data?.success && Array.isArray(data.data) && data.data.length > 0) {
+        const now = new Date()
+        const moreMapped: TradeItem[] = data.data.map((item: any) => {
+          const createdDate = item.createdAt ? new Date(item.createdAt) : now
+          const daysAgo = Math.max(0, Math.floor((now.getTime() - createdDate.getTime()) / (1000 * 60 * 60 * 24)))
+          return {
+            id: item.id,
+            title: item.title,
+            brand: item.wants?.[0]?.brand || '',
+            modelName: item.wants?.[0]?.model || '',
+            description: item.description || '',
+            category: item.category?.slug || 'telefon',
+            subCategory: item.targetCategories?.[0] || 'genel',
+            condition: item.condition || 'GOOD',
+            tradeMethod: item.tradeMethod || 'BOTH',
+            images: item.images && item.images.length > 0 ? item.images : [],
+            city: item.city || 'İstanbul',
+            district: '',
+            country: item.country || 'TR',
+            targetCategories: item.targetCategories || [],
+            targetSubCategories: [],
+            targetDescription: item.targetDescription || 'Her türlü mantıklı takas teklifine açığım',
+            openToOffers: true,
+            matchScore: typeof item.matchScore === 'number' ? item.matchScore : undefined,
+            valueTier: item.valueTier || 'MEDIUM',
+            user: item.user ? {
+              id: item.user.id,
+              name: item.user.name,
+              avatar: item.user.avatar || '',
+              country: item.user.country || 'TR',
+              city: item.user.city || 'İstanbul',
+              district: '',
+              jetTrust: typeof item.user.jetTrust === 'number' ? item.user.jetTrust : 50,
+              verifiedSwapper: Boolean(item.user.verifiedSwapper),
+              completedSwaps: item.user.completedSwaps || 0,
+              rating: item.user.rating || 5.0,
+              reviewCount: item.user.reviewCount || 0
+            } : {
+              id: 'system',
+              name: 'JetSwap Kullanıcısı',
+              avatar: '',
+              country: 'TR',
+              city: item.city || 'İstanbul',
+              district: '',
+              jetTrust: 50,
+              verifiedSwapper: false,
+              completedSwaps: 0,
+              rating: 5.0,
+              reviewCount: 0
+            },
+            createdAt: createdDate.toLocaleDateString(language === 'en' ? 'en-US' : 'tr-TR'),
+            daysAgo,
+            status: 'ACTIVE',
+            likesCount: item.viewCount || 0
+          }
+        })
+        setItems(prev => {
+          const existingIds = new Set(prev.map(p => p.id))
+          const uniqueMore = moreMapped.filter(m => !existingIds.has(m.id))
+          const next = [...prev, ...uniqueMore]
+          const total = data.meta?.total ?? next.length
+          setHasMoreItems(next.length < total)
+          return next
+        })
+        setCurrentPage(nextPage)
+      } else {
+        setHasMoreItems(false)
+      }
+    } catch {
+      // ignore
+    } finally {
+      setIsLoadingMore(false)
+    }
+  }
+
+  // Filtered & sorted items (Kategori, Alt Kategori, Zaman & Konum Filtreleme)
   const filteredItems = useMemo(() => {
-    return items.filter(item => {
+    const list = items.filter(item => {
       // Main Category filter
       if (selectedCategory !== 'all' && item.category !== selectedCategory) {
         return false
@@ -309,7 +388,15 @@ export default function HomePage() {
       }
       return true
     })
-  }, [items, selectedCategory, selectedSubCategory, selectedCity, selectedDistrict, timeScope, locationScope, searchQuery, currentUser, isFlashOnly])
+
+    if (sortBy === 'trust') {
+      return [...list].sort((a, b) => (b.user?.jetTrust ?? 0) - (a.user?.jetTrust ?? 0))
+    }
+    if (sortBy === 'views') {
+      return [...list].sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0))
+    }
+    return list
+  }, [items, selectedCategory, selectedSubCategory, selectedCity, selectedDistrict, timeScope, locationScope, searchQuery, currentUser, isFlashOnly, sortBy])
 
   // Handle open trade offer (Requires login & no active sanctions)
   const handleOpenTradeOffer = (targetItem: TradeItem, myItem?: TradeItem) => {
@@ -367,9 +454,11 @@ export default function HomePage() {
     setIsPortfolioOpen(true)
   }
 
-  // Handle submit offer
-  const handleSubmitOffer = (targetItem: TradeItem, offeredItems: TradeItem[], note: string) => {
-    console.log('Trade offer submitted:', { targetItem, offeredItems, note })
+  // Handle real offer creation success -> navigate to offer detail
+  const handleOfferCreated = (offerId: string) => {
+    setTargetItemForTrade(null)
+    setMyPreselectedItem(null)
+    router.push(`/offers/${offerId}`)
   }
 
   // Handle new item listing (HAVE)
@@ -463,8 +552,8 @@ export default function HomePage() {
           onSelectTrade={(target, myItem) => handleOpenTradeOffer(target, myItem)}
         />
 
-        {/* Zero Cash Manifesto Section */}
-        <Manifesto />
+        {/* Zero Cash Manifesto Section - shown above feed for new visitors, below feed for logged-in users */}
+        {!currentUser && <Manifesto />}
 
         {/* Live Barter Listings Feed */}
         <section id="kesfet" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -503,12 +592,24 @@ export default function HomePage() {
                 </span>
                 <span className="text-xs text-zinc-500 font-bold">({filteredItems.length} {t.feed.itemCount})</span>
               </div>
-              <h2 className="text-2xl font-black text-zinc-900 tracking-tight mt-1">
+              <h2 className="text-2xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight mt-1">
                 {t.feed.title}
               </h2>
             </div>
 
             <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+              {/* Sort Selector */}
+              <select
+                value={sortBy}
+                onChange={e => setSortBy(e.target.value as 'newest' | 'trust' | 'views')}
+                aria-label={language === 'en' ? 'Sort listings' : 'İlanları sırala'}
+                className="text-xs font-bold text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 px-3 py-1.5 rounded-xl cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              >
+                <option value="newest">{language === 'en' ? 'Newest First' : 'En Yeni'}</option>
+                <option value="trust">{language === 'en' ? 'Highest JetTrust' : 'En Yüksek JetTrust'}</option>
+                <option value="views">{language === 'en' ? 'Most Viewed' : 'En Çok İncelenen'}</option>
+              </select>
+
               {/* Save Search Button */}
               <button
                 type="button"
@@ -601,6 +702,21 @@ export default function HomePage() {
                   onReport={item => setReportingItem(item)}
                 />
               ))}
+
+              {hasMoreItems && (
+                <div className="col-span-full flex justify-center pt-4">
+                  <button
+                    type="button"
+                    onClick={handleLoadMore}
+                    disabled={isLoadingMore}
+                    className="px-6 py-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500 text-xs font-bold text-zinc-800 dark:text-zinc-200 shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {isLoadingMore
+                      ? (language === 'en' ? 'Loading more...' : 'Yükleniyor...')
+                      : (language === 'en' ? 'Load More Listings' : 'Daha Fazla İlan Yükle')}
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="text-center py-16 bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 mt-6 p-8 shadow-xs">
@@ -627,22 +743,36 @@ export default function HomePage() {
           )}
         </section>
 
+        {/* Manifesto for logged-in users below feed */}
+        {currentUser && <Manifesto />}
+
         {/* How It Works Section */}
         <HowItWorks />
 
         {/* Frequently Asked Questions (FAQ) Section with JSON-LD Schema */}
-        <FaqSection className="bg-white border-t border-zinc-200" />
+        <FaqSection className="bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800" />
 
       {/* Modals & Dialogs */}
-      <TradeOfferModal
-        targetItem={targetItemForTrade}
-        initialMyItem={myPreselectedItem}
-        currentUser={currentUser}
+      <CreateOfferModal
+        isOpen={!!targetItemForTrade}
+        targetItem={
+          targetItemForTrade
+            ? {
+                id: targetItemForTrade.id,
+                title: targetItemForTrade.title,
+                images: targetItemForTrade.images,
+                city: targetItemForTrade.city,
+                condition: targetItemForTrade.condition,
+                userId: targetItemForTrade.user?.id,
+              }
+            : null
+        }
+        initialOfferedItemId={myPreselectedItem?.id || null}
         onClose={() => {
           setTargetItemForTrade(null)
           setMyPreselectedItem(null)
         }}
-        onSubmitOffer={handleSubmitOffer}
+        onSuccess={handleOfferCreated}
       />
 
       <PortfolioModal

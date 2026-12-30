@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeftRight, Inbox, Send, RefreshCw, AlertCircle, Package } from 'lucide-react'
 import { SerializedTradeOffer, OfferListType } from '@/lib/offers/types'
 import { OfferCard } from '@/components/offers/offer-card'
+import { EcoShareCard } from '@/components/eco-share-card'
 import { useLanguage } from '@/i18n'
 
 export function OffersListClient() {
@@ -102,6 +103,9 @@ export function OffersListClient() {
           {t.offers.list.refresh}
         </button>
       </div>
+
+      {/* Circular Economy / Zero-Waste Shareable Card */}
+      <EcoShareCard />
 
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-px">

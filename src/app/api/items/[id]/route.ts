@@ -331,3 +331,54 @@ export async function PATCH(request: Request, segmentData: Params) {
     )
   }
 }
+
+// DELETE /api/items/[id] - Delete own item (if not in active/completed trade)
+export async function DELETE(_request: Request, segmentData: Params) {
+  const { user, errorResponse } = await requireUser()
+  if (errorResponse) return errorResponse
+
+  const { id } = await segmentData.params
+  if (!id) {
+    return NextResponse.json(
+      { success: false, error: { code: 'INVALID_ID', message: 'Geçersiz ilan ID.' } },
+      { status: 400 }
+    )
+  }
+
+  try {
+    const existing = await prisma.item.findUnique({
+      where: { id },
+      select: { id: true, userId: true, status: true },
+    })
+
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, error: { code: 'ITEM_NOT_FOUND', message: 'İlan bulunamadı.' } },
+        { status: 404 }
+      )
+    }
+
+    if (existing.userId !== user!.id) {
+      return NextResponse.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Bu ilanı silme yetkiniz bulunmuyor.' } },
+        { status: 403 }
+      )
+    }
+
+    if (existing.status === 'PENDING_TRADE') {
+      return NextResponse.json(
+        { success: false, error: { code: 'ACTIVE_TRADE', message: 'Aktif takas sürecindeki ilan silinemez.' } },
+        { status: 409 }
+      )
+    }
+
+    await prisma.item.delete({ where: { id } })
+    return NextResponse.json({ success: true, data: { deletedId: id } })
+  } catch (error) {
+    console.error('DELETE /api/items/[id] error:', error)
+    return NextResponse.json(
+      { success: false, error: { code: 'DELETE_ERROR', message: 'İlan silinirken bir hata oluştu.' } },
+      { status: 500 }
+    )
+  }
+}

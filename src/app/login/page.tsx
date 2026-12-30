@@ -4,10 +4,12 @@ import React, { useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { signIn } from 'next-auth/react'
+import { useAuth } from '@/context/auth-context'
 import { ArrowLeftRight, Mail, Lock, AlertCircle, CheckCircle2, ArrowRight, Loader2 } from 'lucide-react'
 
 function LoginForm() {
   const router = useRouter()
+  const { refreshUser } = useAuth()
   const searchParams = useSearchParams()
   const isRegistered = searchParams.get('registered') === 'true'
   const callbackUrl = searchParams.get('callbackUrl') || '/'
@@ -47,11 +49,12 @@ function LoginForm() {
         return
       }
 
+      await refreshUser()
       setSuccess(true)
       setTimeout(() => {
         router.push(callbackUrl)
         router.refresh()
-      }, 800)
+      }, 600)
     } catch {
       setError('Giriş yapılırken bir hata oluştu. Lütfen tekrar deneyin.')
       setLoading(false)
@@ -59,7 +62,7 @@ function LoginForm() {
   }
 
   return (
-    <div className="bg-white py-8 px-6 shadow-xl rounded-3xl sm:px-10 border border-zinc-200/80">
+    <div className="bg-white dark:bg-zinc-900 py-8 px-6 shadow-xl rounded-3xl sm:px-10 border border-zinc-200/80 dark:border-zinc-800">
       {isRegistered && !success && (
         <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
@@ -86,7 +89,7 @@ function LoginForm() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* E-posta */}
           <div>
-            <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
               E-posta Adresi *
             </label>
             <div className="relative">
@@ -99,14 +102,14 @@ function LoginForm() {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder="ornek@jetswap.com.tr"
-                className="w-full pl-10 pr-3.5 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
+                className="w-full pl-10 pr-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
               />
             </div>
           </div>
 
           {/* Şifre */}
           <div>
-            <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
               Şifre *
             </label>
             <div className="relative">
@@ -119,7 +122,7 @@ function LoginForm() {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-3.5 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
+                className="w-full pl-10 pr-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
               />
             </div>
           </div>
